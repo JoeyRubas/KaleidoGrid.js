@@ -1,20 +1,48 @@
 {
-  "name": "kaledidogrid",
-  "version": "1.0.0",
-  "description": "A react module for creating visually intresting grids with lots of different shapes and sizes",
-  "main": "src/index.tsx",
+  "name": "kaleidogrid",
+  "version": "0.1.0",
+  "description": "A React component for creating visually interesting, priority-aware grids with different shapes and sizes.",
+  "author": "Your Name <you@example.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yourusername/kaleidogrid.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/kaleidogrid/issues"
+  },
+  "homepage": "https://github.com/yourusername/kaleidogrid#readme",
+  "keywords": [
+    "react",
+    "grid",
+    "layout",
+    "masonry",
+    "css-grid",
+    "ui",
+    "component",
+    "responsive"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "main": "dist/index.cjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
   "scripts": {
-  "build": "tsup",
-  "dev": "vite examples",
-  "test": "vitest"
-},
-  "author": "",
-  "license": "ISC",
+    "build": "tsup",
+    "dev": "vite examples",
+    "test": "vitest",
+    "lint": "eslint 'src/**/*.{ts,tsx}'",
+    "format": "prettier --write 'src/**/*.{ts,tsx,js,json,css,md}'",
+    "prepare": "npm run build"
+  },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.8.0",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.2",
     "eslint": "^9.34.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react": "^7.37.5",
@@ -26,5 +54,12 @@
     "typescript": "^5.9.2",
     "vite": "^7.1.3",
     "vitest": "^3.2.4"
+  },
+  "peerDependencies": {
+    "react": ">=17.0.0",
+    "react-dom": ">=17.0.0"
+  },
+  "dependencies": {
+    "rand-seed": "^3.0.0"
   }
 }
