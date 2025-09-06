@@ -1,7 +1,5 @@
 import React from "react";
 import RandSeed from "rand-seed";
-import Rand from "rand-seed";
-
 
 type Placement = {
   itemIdx: number;
@@ -11,6 +9,24 @@ type Placement = {
   colSpan: number;
 };
 
+/**
+ * Props for the KaleidoGrid component.
+ *
+ * @template T - The type of the items in the grid.
+ *
+ * @property {T[]} items - The array of items to be displayed in the grid.
+ * @property {(item: T) => string | number} getId - function to extract a unique identifier for each item.
+ * @property {(item: T) => number} [getPriority] - An optional function to determine the priority of each item.
+ * @property {(item: T) => number} [getAspect] - An optional function to get the aspect ratio preference for each item.
+ * @property {number} [rows] - The number of rows in the grid. Defaults to an auto-calculated value if not provided.
+ * @property {number} [cols] - The number of columns in the grid. Defaults to an auto-calculated value if not provided.
+ * @property {number} [gap] - The gap (in pixels) between grid items. Defaults to 0 if not provided.
+ * @property {number} [maxCols] - The maximum number of columns for individual items.
+ * @property {number} [maxRows] - The maximum number of rows for individual items.
+ * @property {[number, number][]} [shapes] - An optional array of shape definitions, where each shape is represented as a tuple of [width, height].
+ * @property {string} [seed] - An optional seed value for deterministic layout generation.
+ * @property {(item: T, gridStyle: React.CSSProperties) => React.ReactNode} render - A function to render each item in the grid. The gridStyle parameter contains the grid positioning that should be applied to the rendered element.
+ */
 export interface KaleidoGridProps<T> {
   items: T[];
   getId: (item: T) => string | number;
@@ -19,19 +35,18 @@ export interface KaleidoGridProps<T> {
   rows? : number;
   cols?: number;
   gap?: number;
-  maxWidth?: number;
-  maxHeight?: number;
+  maxRows?: number;
+  maxCols?: number;
   shapes?: [number, number][];
-  breakpoints?: Record<number, { cols: number }>;
   seed?: string;
-  render: (item: T) => React.ReactNode;
+  render: (item: T, gridStyle: React.CSSProperties) => React.ReactNode;
 }
 
-function generateShapes(maxWidth: number, maxHeight: number): [number, number][] {
+function generateShapes(maxCols: number, maxRows: number): [number, number][] {
   const shapes: [number, number][] = [];
   
-  for (let w = 1; w <= maxWidth; w++) {
-    for (let h = 1; h <= maxHeight; h++) {
+  for (let w = 1; w <= maxCols; w++) {
+    for (let h = 1; h <= maxRows; h++) {
       shapes.push([w, h]);
     }
   }
@@ -39,21 +54,31 @@ function generateShapes(maxWidth: number, maxHeight: number): [number, number][]
   return shapes;
 }
 
-function buildPlacements<T>(items: T[], COLS: number, ROWS: number, maxWidth?: number, maxHeight?: number, getPriority?: (item: T) => number) {
+function buildPlacements<T>(
+  items: T[], 
+  COLS: number, 
+  ROWS: number, 
+  maxCols?: number, 
+  maxRows?: number, 
+  getPriority?: (item: T) => number,
+  getAspect?: (item: T) => number,
+  shapes?: [number, number][],
+  rng?: () => number
+) {
   const taken = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
   const owner = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
   const placements: Placement[] = [];
 
-  let actualMaxWidth = maxWidth;
-  let actualMaxHeight = maxHeight;
+  let actualMaxCols = maxCols;
+  let actualMaxRows = maxRows;
   
-  if (!maxWidth || !maxHeight) {
+  if (!maxCols || !maxRows) {
     const maxArea = Math.ceil((COLS * ROWS / items.length) * 1.5);
-    if (!maxWidth) actualMaxWidth = Math.min(COLS, Math.ceil(Math.sqrt(maxArea)));
-    if (!maxHeight) actualMaxHeight = Math.min(ROWS, Math.ceil(Math.sqrt(maxArea)));
+    if (!maxCols) actualMaxCols = Math.min(COLS, Math.ceil(Math.sqrt(maxArea)));
+    if (!maxRows) actualMaxRows = Math.min(ROWS, Math.ceil(Math.sqrt(maxArea)));
   }
 
-  const shapes = generateShapes(actualMaxWidth!, actualMaxHeight!);
+  const availableShapes = shapes || generateShapes(actualMaxCols!, actualMaxRows!);
 
   const occupy = (p: Placement, id: number) => {
     for (let r = 0; r < p.rowSpan; r++)
@@ -86,8 +111,25 @@ function buildPlacements<T>(items: T[], COLS: number, ROWS: number, maxWidth?: n
 
   let shapeIdx = 0;
   for (let pi = 0; pi < items.length; pi++) {
-    const bias = Math.floor((getPriority?.(items[pi]) || 0) / 3);
-    placeOne(pi, 0, shapes[(shapeIdx++ + bias) % shapes.length]);
+    const item = items[pi];
+    const bias = Math.floor((getPriority?.(item) || 0) / 3);
+    
+    let selectedShape = availableShapes[(shapeIdx++ + bias) % availableShapes.length];
+    
+    if (getAspect && rng) {
+      const preferredAspect = getAspect(item);
+      const aspectCandidates = availableShapes.filter(([w, h]) => {
+        const shapeAspect = w / h;
+        return Math.abs(shapeAspect - preferredAspect) < 0.5;
+      });
+      
+      if (aspectCandidates.length > 0) {
+        const randomIndex = Math.floor(rng() * aspectCandidates.length);
+        selectedShape = aspectCandidates[randomIndex];
+      }
+    }
+    
+    placeOne(pi, 0, selectedShape);
   }
 
   for (let r = 0; r < ROWS; r++) {
@@ -132,24 +174,28 @@ function buildPlacements<T>(items: T[], COLS: number, ROWS: number, maxWidth?: n
   return placements;
 }
 
-
 export function KaleidoGrid<T>({
   items,
   getId,
   getPriority,
+  getAspect,
   render,
   rows = 8,
   cols = 8,
   gap = 8,
-  maxWidth,
-  maxHeight,
+  maxRows,
+  maxCols,
+  shapes,
   seed = 'v1'
 }: KaleidoGridProps<T>) {
     if (items.length > rows * cols) {
       throw new Error("Number of items exceeds grid capacity.");
     }
 
-    const placements = buildPlacements(items, cols, rows, maxWidth, maxHeight, getPriority);
+    const rng = new RandSeed(seed);
+
+    const placements = buildPlacements(items, cols, rows, maxCols, maxRows, getPriority, getAspect, shapes, () => rng.next());
+
   return (
     <div
       style={{
@@ -159,20 +205,17 @@ export function KaleidoGrid<T>({
         gap: gap,
       }}
     >
-      {placements.map((p: Placement) => (
-        <div
-          key={getId(items[p.itemIdx])}
-          style={{
-            border: "1px solid #ddd",
-            padding: "8px",
-            background: "#fafafa",
-            gridColumn: `${p.col + 1} / span ${p.colSpan}`,
-            gridRow: `${p.row + 1} / span ${p.rowSpan}`,
-          }}
-        >
-          {render(items[p.itemIdx])}
-        </div>
-      ))}
+      {placements.map((p: Placement) => {
+        const gridStyle: React.CSSProperties = {
+          gridColumn: `${p.col + 1} / span ${p.colSpan}`,
+          gridRow: `${p.row + 1} / span ${p.rowSpan}`,
+        };
+        return (
+          <React.Fragment key={getId(items[p.itemIdx])}>
+            {render(items[p.itemIdx], gridStyle)}
+          </React.Fragment>
+        );
+      })}
     </div>
   );
 }
